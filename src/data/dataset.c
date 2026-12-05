@@ -6,7 +6,8 @@
 void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_data_points, int num_classes, DatasetShape shape, uint32_t* state) {
     dataset->num_classes = num_classes;
     dataset->num_data_points = num_data_points;
-    dataset->class_dpoints = arena_alloc(arena, data_dims * sizeof(float) * num_classes * num_data_points, alignof(float));
+    // We set the class datapoints to be of simulating shape num_classes X num_data_points * data_dims
+    dataset->class_dpoints = arena_alloc(arena, sizeof(float) * num_classes * num_data_points * data_dims, alignof(float));
 
     if(shape == DATA_XOR) {
 
@@ -17,7 +18,7 @@ void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_dat
     else if(shape == DATA_SPIRAL) {
         // TODO: We only take 2D for now (3D 1 for class)? dims are [class x data_dims]
         if(data_dims != 2) {
-            print("DATA_SPIRAL only allows for 2D plane!");
+            printf("DATA_SPIRAL only allows for 2D plane!");
             
             return;
         }
@@ -45,10 +46,9 @@ void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_dat
 
                 // Pseudo row major strides (since 2 dim is hardcoded)
                 // TODO: Change this to invovle the first dimension for the class idx
-                int tmp_idx = data_dims * (i * num_data_points + j);
-                dataset->class_dpoints[tmp_idx] = i;
-                dataset->class_dpoints[tmp_idx + 1] = x;
-                dataset->class_dpoints[tmp_idx + 2] = y;
+                int tmp_idx = (i * num_data_points * data_dims) + (j * num_data_points * data_dims);
+                dataset->class_dpoints[tmp_idx] = x;
+                dataset->class_dpoints[tmp_idx + 1] = y;
             }
         }
     }
