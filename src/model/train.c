@@ -91,7 +91,7 @@ int main(int argc, char* argv[]) {
 
     // TODO: registry for datasetshape, so user can flag into the right dataset shape (add flag);
     // Flags might blow up when we add more dataset shapes........ hmmm.....
-    const char help_menu = "\nUsage: %s [options/flags]\n"
+    const char* help_menu = "\nUsage: %s [options/flags]\n"
                         "===================== Options/Flags =====================\n"
                         "-m                                Mute this error message\n"
                         "-i <file_path>                       Load model from path\n"
@@ -168,7 +168,7 @@ int main(int argc, char* argv[]) {
     arena_init(&data_arena, 1 << 20);
 
     // DatasetShape is hardcoded for now
-    generate_dataset(&dataset, &data_arena, hard_coded_input_dim, n_per_class, num_classes, DATA_SPIRAL, rng);
+    generate_dataset(&dataset, &data_arena, hard_coded_input_dim, n_per_class, num_classes, DATA_SPIRAL, &rng);
     int* shuffle_dpoint_arr = (int*) malloc((size_t) n_per_class * sizeof(int));
     int* shuffle_class_arr = (int*) malloc((size_t) num_classes * sizeof(int));
 
@@ -193,8 +193,8 @@ int main(int argc, char* argv[]) {
 
     // add a shuffle for the class dimension, 
     for(int epoch = 1; epoch <= training_epochs; epoch++) {
-        shuffle_indexes(shuffle_dpoint_arr, n_per_class, rng);
-        shuffle_indexes(shuffle_class_arr,  num_classes, rng);
+        shuffle_indexes(shuffle_dpoint_arr, n_per_class, &rng);
+        shuffle_indexes(shuffle_class_arr,  num_classes, &rng);
 
         float loss_sum = 0.0f;
         int correct = 0;
@@ -221,7 +221,7 @@ int main(int argc, char* argv[]) {
                 // TODO: Pseudo rowmajor strides calc as well
                 size_t base_idx = n_per_class * (class_idx * num_classes + data_idx);
 
-                for(int k = 0; k < num_elements; k++) {
+                for(size_t k = 0; k < num_elements; k++) {
                     tensor->data[k] = dataset.class_dpoints[base_idx + k];
                 }
 
@@ -231,8 +231,8 @@ int main(int argc, char* argv[]) {
 
                 Node** order = NULL;
                 size_t order_n = 0;
-                topo_sort(&graph, &order, &order_n);
-                forward(&graph, order, order_n);
+                topological_sort(&graph, &order, &order_n);
+                graph_forward_pass(&graph, order, order_n);
 
                 // TODO: Fix dims for the probs output
                 float loss = cross_entropy(final_output->out->data, class_idx);
