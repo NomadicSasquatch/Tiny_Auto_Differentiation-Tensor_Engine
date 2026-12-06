@@ -86,6 +86,7 @@ static void eval_dataset(const MLP* nn, const Dataset* dataset, Arena* scratch, 
                 loss_sum += cross_entropy(output->out->data, class_idx);
                 correct += (prediction == class_idx);
                 confusion[class_idx][prediction]++;
+                // TODO: Consider graph free logic - i think it is memory safe to just memset a valid bound within the arena to be zero but its quite wasteful since the pointer tracking the current nextmost free address is not updated and we just have a safe to use large chunk of memory that is not being used. Maybe there is a more space efficient way to implement this, but not sure if it is worth the effort?
                 graph_free(&graph);
                 
             }
