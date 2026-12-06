@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <getopt.h>
 #include <errno.h>
+#include <limits.h>
 
 static int parse_int(const char *s, const char *name) {
     char *end = NULL;
@@ -19,6 +20,9 @@ static int parse_int(const char *s, const char *name) {
     if(errno || end == s || *end != '\0') {
         fprintf(stderr, "Invalid integer for %s: '%s'\n", name, s);
         exit(2);
+    }
+    if(v < INT_MIN || v > INT_MAX) {
+        fatal("integer out of range for %s", name);
     }
 
     return (int) v;
@@ -33,6 +37,9 @@ static float parse_float(const char *s, const char *name) {
         fprintf(stderr, "Invalid float for %s: '%s'\n", name, s);
         exit(2);
     }
+    if(!isfinite(v)) {
+        fatal("non-finite value for %s", name);
+    }
 
     return v;
 }
@@ -41,6 +48,65 @@ static float parse_float(const char *s, const char *name) {
 #define SET_INT(var) do { (var) = parse_int(optarg, #var); } while(0)
 #define SET_FLOAT(var) do { (var) = parse_float(optarg, #var); } while(0)
 
+static void eval_dataset(const MLP* nn, const Dataset* dataset, Arena* scratch, const char* name) {
+    double loss_sum = 0.0;
+    int correct = 0;
+    int num_classes = dataset->num_classes;
+    int confusion[64][64] = {{0}};
+
+    for(int class_idx = 0; class_idx < num_classes; class_idx++) {
+        for(int data_idx = 0; data_idx < dataset->num_data_points; data_idx++) {
+            Graph graph;
+            graph_init(&graph, scratch);
+            
+            int64_t shape[2] = {1, dataset->data_dims};
+            Tensor* tensor = tensor_new(scratch, 2, shape);
+            size_t base_idx = ((size_t) class_idx * dataset->num_data_points + data_idx) * dataset->data_dims;
+            memcpy(tensor->data, &dataset->class_dpoints[base_idx], (size_t) dataset->data_dims * sizeof(float));
+
+            Node* input = graph_add_input(&graph, tensor);
+            Node* logits = mlp_forward(&graph, input, nn);
+            Node* output = apply_activation(&graph, ACT_SOFTMAX, logits);
+            Node** order = NULL;
+            size_t order_n = 0;
+
+            topological_sort(&graph, &order, &order_n);
+            graph_forward_pass(order, order_n);
+
+            int prediction = 0;
+
+            for(int i = 0; i < num_classes; i++) {
+                if(!isfinite(output->out->data[i])) {
+                    fatal("eval_dataset: evaluation produced non-finite probabilities");
+                }
+                if(output->out->data[i] > output->out->data[prediction]) {
+                    prediction = i;
+                }
+
+                loss_sum += cross_entropy(output->out->data, class_idx);
+                correct += (prediction == class_idx);
+                confusion[class_idx][prediction]++;
+                graph_free(&graph);
+                
+            }
+        }
+
+        double macro_f1 = 0.0;
+
+        for(int i = 0; i < num_classes; i++) {
+            int predicted = 0;
+
+            for(int j = 0; j < num_classes; j++) {
+                predicted += confusion[j][i];
+            }
+            
+            macro_f1 += 2.0 * confusion[i][i] / (dataset->num_data_points + predicted);
+        }
+
+        int count = num_classes * dataset->num_data_points;
+
+        printf("%s | samples % d | loss %.6f | acc %.6f | macro_f1 %.6f\n", name, count, loss_sum / count, (double) correct / count, macro_f1 / num_classes);
+    }
 
 static struct option long_opts[] = {
     {"help", no_argument, 0, 'h'},
