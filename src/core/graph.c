@@ -38,11 +38,11 @@ static int ptr_in_arena(const Arena* arena, const void* p) {
         return 0;
     }
 
-    const uint8_t* start = arena->base;
-    const uint8_t* end = arena->curr;
-    const uint8_t* curr = (const uint8_t*) p;
+    uintptr_t start = (uintptr_t) arena->base;
+    uintptr_t end = (uintptr_t) arena->curr;
+    uintptr_t curr = (uintptr_t) p;
 
-    return (curr >= start && curr <= end);
+    return (curr >= start && curr< end);
 }
 
 void graph_free(Graph* graph) {
@@ -58,7 +58,7 @@ Node* graph_add_input(Graph* graph, Tensor* tensor) {
         printf("graph_add_input: graph/tensor is not initialised.");
         return NULL;
     }
-
+    // NOTE: Lowkey why is there a check of the raw graph before the actual allocation of new elements into arena? Check for more or all isntances of graph_size_validity_check
     graph_size_validity_check(graph);
     Node* node = arena_alloc(graph->arena, sizeof(Node), alignof(Node));
     memset(node, 0, sizeof(Node));
@@ -96,7 +96,7 @@ static Tensor* infer_and_alloc_output(Graph* graph, Op op, int n_inputs, Node** 
     }
 
     Tensor* A = inputs[0]->out;
-    Tensor* B;
+    Tensor* B = NULL;
     if(n_inputs == 2) B = inputs[1]->out;
 
     if(op == OP_ADD || op == OP_MUL || op == OP_SUB) {
@@ -157,7 +157,8 @@ Node* add_node(Graph* graph, Op op, int n_inputs, Node** inputs) {
 
     for(int i = 0; i < n_inputs; i++) {
         output_node->inputs[i] = inputs[i];
-
+        
+        // For each input, we are constructing the order - ie putting the output node as a child in the dependency graph of every input that is found for this node
         NodeUse* user = arena_alloc(graph->arena, sizeof(NodeUse), alignof(NodeUse));
         user->user = output_node;
         user->next = inputs[i]->users;
@@ -183,7 +184,7 @@ void topological_sort(Graph* graph, Node*** output_order, size_t* total_outputs)
     size_t order_idx = 0;
     Node** order = arena_alloc(graph->arena, total_nodes * sizeof(Node*), alignof(Node*));
     
-    int* in_degree = arena_alloc(graph->arena, total_nodes, alignof(int));
+    int* in_degree = arena_alloc(graph->arena, total_nodes * sizeof(int), alignof(int));
     memset(in_degree, 0, total_nodes * sizeof(int));
 
     size_t head = 0, tail = 0;
@@ -279,24 +280,26 @@ void graph_backward_pass(Graph* graph, Node* const* order, size_t order_size, Te
         fatal("graph_backward_pass cannot run: input is NULL");
     }
 
-    graph_ensure_grad(graph, loss);
-    size_t loss_elems = total_elems(loss);
+    if(!loss->grad) {
+        if(total_elems(loss) != 1) {
+            fatal("graph_backward_pass: vector input needs an upstream gradient");
+        }
 
-    if(loss_elems != 1) {
-        fatal("graph_backward_pass cannot run: loss must be a scalar / 1 dimension, loss has %d elements", loss_elems);
+        graph_ensure_grad(graph, loss);
+        loss->grad->data[0] = 1.0f;
     }
 
-    for(int i = order_size - 1; i >= 0; i--) {
-        Node* node = order[i];
+    for(size_t i = order_size; i >= 0; i--) {
+        Node* node = order[i - 1];
 
         if(node->operation == OP_INPUT) {
-            break;
+            continue;
         }
 
         graph_ensure_grad(graph, node->out);
         // Again, this loop considers the possibility that there are more than one inputs per node, but now everything is hard coded to 2 inputs, since fused kernels are not considered
         for(int j = 0; j < node->n_input; j++) {
-            graph_ensure_grad(graph, node->inputs[i]->out);
+            graph_ensure_grad(graph, node->inputs[j]->out);
         }
 
         const OpKernel* curr_opp = get_opkernel(node->operation);

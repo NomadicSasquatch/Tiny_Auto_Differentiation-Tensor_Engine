@@ -48,6 +48,7 @@ void arena_init(Arena* arena, size_t bytes) {
     arena->end = arena->base + bytes;
 }
 
+// NOTE: The graph checks under graph_size_validity_check should kind of be done here? Since other structs also use this arena alloc and may require reallocation
 void* arena_alloc(Arena* arena, size_t bytes, size_t align) {
     arena->curr = ALIGN_UP(arena->curr, align);
 
