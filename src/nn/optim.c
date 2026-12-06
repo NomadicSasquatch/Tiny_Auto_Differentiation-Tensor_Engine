@@ -4,7 +4,7 @@
 void tensor_zero_grad(Tensor* tensor) {
     if(!tensor || !tensor->grad) {
         printf("tensor_zero_grad: tensor or gradient is NULL");
-        return NULL;
+        return;
     }
 
     tensor_fill(tensor->grad, 0.0f);
@@ -13,7 +13,7 @@ void tensor_zero_grad(Tensor* tensor) {
 void sgd_step(Tensor* tensor, float lr) {
     if(!tensor || !tensor->grad) {
         printf("sgd_step: tensor or gradient is NULL");
-        return NULL;
+        return;
     }
 
     size_t number_elements = total_elems(tensor);
