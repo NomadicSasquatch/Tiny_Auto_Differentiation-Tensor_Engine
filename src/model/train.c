@@ -108,6 +108,7 @@ static void eval_dataset(const MLP* nn, const Dataset* dataset, Arena* scratch, 
 
         printf("%s | samples % d | loss %.6f | acc %.6f | macro_f1 %.6f\n", name, count, loss_sum / count, (double) correct / count, macro_f1 / num_classes);
     }
+}
 
 static struct option long_opts[] = {
     {"help", no_argument, 0, 'h'},
@@ -122,6 +123,8 @@ static struct option long_opts[] = {
     {"outputdim", required_argument, 0, 'z'},
     {"epochs", required_argument, 0, 'e'},
     {"lr", required_argument, 0, 't'},
+    {"seed", required_argument, 0, 's'},
+    {"eval_seed", required_argument, 0, 'v'},
     {0, 0, 0, 0}
 };
 
@@ -133,28 +136,29 @@ int main(int argc, char* argv[]) {
     char* input_file = NULL;
     char* output_file = NULL;
 
-    int data_shape = 0;
+    int data_shape = DATA_SPIRAL;
     int num_classes = 2;
     int n_per_class = 600;
-    float rotations = 3.0f;
-    float noise_std = 0.03f;
+    float rotations = 1.0f;
+    float noise_std = 0.2f;
 
-    int num_layers = 10;
+    int num_layers = 3;
     int input_dim = 2; // code now uses only the harcoded variant
-    int width = 20;
+    int width = 64;
     int output_dim = 2;
 
-    int training_epochs = 100;
-    float lr = 0.03f;
+    int training_epochs = 200;
+    float lr = 0.01f;
 
     // Hardcoded for now
-    Activation hidden_activation = ACT_SOFTMAX;
+    Activation hidden_activation = ACT_RELU; 
     InitScheme hidden_init = INIT_HE_NORMAL;
     InitScheme output_init = INIT_HE_NORMAL;
     int hard_coded_input_dim = 2;
 
-    // MOre of seed than rng
     uint32_t rng = 12345;
+    int seed = 12345;
+    int eval_seed = 54321;
 
     // TODO: registry for datasetshape, so user can flag into the right dataset shape (add flag);
     // Flags might blow up when we add more dataset shapes........ hmmm.....
@@ -163,18 +167,20 @@ int main(int argc, char* argv[]) {
                         "-m                                Mute this error message\n"
                         "-i <file_path>                       Load model from path\n"
                         "-o <file_path>                         Save model to path\n"
-                        "-d_shape <int>                              Dataset shape\n"
-                        "-num_classes <int>                # of classes in dataset\n"
-                        "-num_data <int>                # of data points per class\n"
-                        "-rotations <float>        # of Rotations for spirals data\n"
-                        "-nstd <float>                std of noise in spirals data\n"
-                        "-layers <int>                             # Layers in MLP\n"
-                        "-inputdim <int>                       # of dims for input\n"
-                        "-width <int>                   # of dims for hidden layer\n"
-                        "-outputdim <int>                     # of dims for output\n"
-                        "-epochs <int>                        # of training epochs\n"
-                        "-lr <float>                        Learning rate of model\n";
-
+                        "--d_shape <int>                              Dataset shape\n"
+                        "--num_classes <int>                # of classes in dataset\n"
+                        "--num_data <int>                # of data points per class\n"
+                        "--rotations <float>        # of Rotations for spirals data\n"
+                        "--nstd <float>                std of noise in spirals data\n"
+                        "--layers <int>                             # Layers in MLP\n"
+                        "--inputdim <int>                       # of dims for input\n"
+                        "--width <int>                   # of dims for hidden layer\n"
+                        "--outputdim <int>                     # of dims for output\n"
+                        "--epochs <int>                        # of training epochs\n"
+                        "--lr <float>                        Learning rate of model\n"
+                        "--seed <int>                    Training/Data seed (12345)\n"
+                        "--eval_seed <int>            Independent test seed (54321)\n"
+                        "-i lodsa a model for inference only, -o chooses the save path\n";
     // When no arguments are provided by the user at all (min value for argc is 1), the help menu
     // for flags comes up
     if(argc == 1) {
@@ -195,7 +201,7 @@ int main(int argc, char* argv[]) {
        - longopts is a struct for the longer option to single char conversion
        - If non-NULL, *longindex will be set to the index in longopts[] of the matched option, most people pass NULL.
     */
-    while((opt = getopt_long(argc, argv, "hmi:o:d:n:p:r:j:l:k:w:z:e:t:", long_opts, NULL)) != -1) {
+    while((opt = getopt_long(argc, argv, "hmi:o:d:n:p:r:j:l:k:w:z:e:t:s:v", long_opts, NULL)) != -1) {
         switch(opt) {
             case 'h':
                 fprintf(stderr, help_menu, argv[0]);
@@ -215,6 +221,8 @@ int main(int argc, char* argv[]) {
             case 'z': SET_INT(output_dim); break;
             case 'e': SET_INT(training_epochs); break;
             case 't': SET_FLOAT(lr); break;
+            case 's': SET_INT(seed); break;
+            case 'v': SET_INT(eval_seed); break;
             default:
                 fprintf(stderr, "INVALID FLAG/ARGUMENT");
                 fprintf(stderr, help_menu, argv[0]);
@@ -222,17 +230,23 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    if(optind != argc || output_dim != num_classes || n_per_class < 1 || n_per_class > 100000 | num_layers < 1 || num_layers > 16 || width < 1 || width > 256 || training_epochs < 0 || lr <= 0.0f || rotations <= 0.0f || noise_std < 0.0f || seed <= 0 || eval_seed <= 0 || seed == eval_seed) {
+        fatal("invalid options in main");
+    }
+
+    rng = (uint32_t) seed;
+
     Arena param_arena;
     // 1 mb
-    arena_init(&param_arena, 1 << 20);
+    arena_init(&param_arena, 32 << 20);
     
     // Scratch aren for each epoch
     Arena scratch;
-    arena_init(&scratch, 1 << 20);
+    arena_init(&scratch, 32 << 20);
 
     Arena data_arena;
     Dataset dataset;
-    arena_init(&data_arena, 1 << 20);
+    arena_init(&data_arena, (size_t) n_per_class * num_classes * 2 * sizeof(float));
 
     // DatasetShape is hardcoded for now
     generate_dataset(&dataset, &data_arena, hard_coded_input_dim, n_per_class, num_classes, DATA_SPIRAL, &rng);
@@ -254,9 +268,18 @@ int main(int argc, char* argv[]) {
 
 
     MLP nn;
-    // TODO: shouldnt be hardcodedinput dim for the input dim, its meant to be for the wdith
-    init_mlp(&nn, &param_arena, num_layers, hard_coded_input_dim, width,
-        output_dim, hidden_activation, hidden_init, output_init, &rng);
+
+    if(input_file) {
+        load_model(input_file, &nn, &param_arena);
+            if(nn.layers[0].in_features != 2 || nn.layers[nn.num_layers - 1].out_features != (size_t) num_classes) {
+                fatal("loaded model dimensions do not match the dataset");
+            }
+
+        training_epochs = 0;
+    }
+    else {
+        init_mlp(&nn, &param_arena, num_layers, input_dim, width, output_dim, hidden_activation, hidden_init, output_init, &rng);
+    }
 
     // add a shuffle for the class dimension, 
     for(int epoch = 1; epoch <= training_epochs; epoch++) {
@@ -266,7 +289,7 @@ int main(int argc, char* argv[]) {
         float loss_sum = 0.0f;
         int correct = 0;
 
-        // BGD for now
+        // SGD, one update per data point
         // Not sure if this shuffling is sufficient, loop per data isntance outside then per class inside.
         // TODO: might not need the additional dimension for the storage of the class since we already have the value at the start of the training loop
        for(int it = 0; it < n_per_class; it++) {
@@ -282,11 +305,10 @@ int main(int argc, char* argv[]) {
 
                 // Value 3 is hard_coded_input_dim + 1 for class index
                 int64_t input_shape[2] = { 1, hard_coded_input_dim };
-                Tensor* tensor = tensor_new(&scratch, hard_coded_input_dim, input_shape);
+                Tensor* tensor = tensor_new(&scratch, 2, input_shape);
                 size_t num_elements = total_elems(tensor);
 
-                // TODO: Pseudo rowmajor strides calc as well
-                size_t base_idx = n_per_class * (class_idx * num_classes + data_idx);
+                size_t base_idx = ((size_t) class_idx * n_per_class + data_idx) * input_dim; 
 
                 for(size_t k = 0; k < num_elements; k++) {
                     tensor->data[k] = dataset.class_dpoints[base_idx + k];
@@ -299,41 +321,45 @@ int main(int argc, char* argv[]) {
                 Node** order = NULL;
                 size_t order_n = 0;
                 topological_sort(&graph, &order, &order_n);
-                graph_forward_pass(&graph, order, order_n);
+                graph_forward_pass(order, order_n);
 
                 // TODO: Fix dims for the probs output
                 float loss = cross_entropy(final_output->out->data, class_idx);
+
+                if(!isfinite(loss)) {
+                    fatal("training produced non finite loss");
+                }
+
                 loss_sum += loss;
 
                 int pred = 0;
 
-                for(size_t i = 0; i < final_output->out->ndim; i++) {
-                    pred = final_output->out->data[pred] > final_output->out->data[i]? final_output->out->data[pred] : final_output->out->data[i];
+                for(int i = 0; i < num_classes; i++) {
+                    if(final_output->out->data[i] > final_output->out->data[pred]) {
+                        pred = i;
+                    }
                 }
 
                 if(pred == class_idx) {
                     correct++;
                 }
+                
+                mlp_zero_grads(&nn);
+                graph_ensure_grad(&graph, output_node->out);
 
-                ensure_grad(&scratch, output_node->out);
-
-                // TODO: Check
-                for(size_t i = 0; i < output_node->out->ndim; i++) {
+                for(int i = 0; i < num_classes; i++) {
                     output_node->out->grad->data[i] = final_output->out->data[i] - (i == class_idx? 1.0f : 0.0f);
                 }
 
-                graph_backward_pass(&graph, order, order_n, output_node->out->grad);
+                graph_backward_pass(&graph, order, order_n - 1, output_node->out);
                 // TODO: Implement per op, pseudo for now
-                // mlp_sgd_step(&nn, lr);
+                mlp_sgd_step(&nn, lr / (1.0f + 0.01f * (epoch - 1)));
 
-                // mlp_zero_grads(&nn);
-
-                free(order);
                 graph_free(&graph);
             }
         }
-        float avg_loss = loss_sum / (float) n_per_class;
-        float acc = (float)correct / (float) n_per_class;
+        float avg_loss = loss_sum / (float) (n_per_class * num_classes);
+        float acc = (float)correct / (float) (n_per_class * num_classes);
 
         if(epoch % 10 == 0 || epoch == 1 || epoch == training_epochs) {
             printf("Epoch %4d | loss %.6f | acc %.3f\n", epoch, avg_loss, acc);
@@ -344,12 +370,22 @@ int main(int argc, char* argv[]) {
     // float final_acc = eval_accuracy(&nn, &dataset);
     // printf("Final accuracy (train set): %.3f\n", final_acc);
 
-    save_model("spirals_model.bin", &nn);
-    printf("Saved model to spirals_model.bin\n");
+    eval_dataset(&nn, &dataset, &scratch, input_file ? "Reference" : "Train");
+    arena_reset(&data_arena);
+    uint32_t eval_rng = (uint32_t) eval_seed;
+    generate_dataset(&dataset, &data_arena, input_dim, n_per_class, num_classes, (DatasetShape) data_shape, &eval_rng);
+    eval_dataset(&nn, &dataset, &scratch, "Held Out");
+    
+    if(output_file || !input_file) {
+        const char* path = output_file? output_file : "nn_model.bin";
+        save_model(path, &nn);
+        printf("Saved model to %s\n", path);
+    }
 
     mlp_free(&nn);
     arena_free(&param_arena);
     arena_free(&scratch);
+    arena_free(&data_arena);
     free(shuffle_class_arr);
     free(shuffle_dpoint_arr);
     free_dataset(&dataset);
