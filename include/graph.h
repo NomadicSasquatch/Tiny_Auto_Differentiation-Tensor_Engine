@@ -44,7 +44,7 @@ typedef struct Node {
 
     // Meta data for possible toposort
     int topo_index;
-    // Children for the curr node
+    // List of users that will consume this Node's output
     NodeUse* users;
 } Node;
 

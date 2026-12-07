@@ -79,7 +79,7 @@ static void matmul_bwd(Node* node) {
             float sum = 0.0f;
 
             for(int64_t l = 0; l < n; l++) {
-                sum += at(A, l, i) + at(gC, l, j);
+                sum += at(A, l, i) * at(gC, l, j);
             }
 
             add(gB, i, j, sum);
@@ -107,7 +107,7 @@ int main(void) {
     const int64_t dim_c[2] = {2, 2};
 
     float fill_a[2] = {2.0, 110.0};
-    float fill_b[2] = {3.0, 43.0};
+    float fill_b[2] = {3.0, 75.0};
 
     testOp(OP_MATMUL, dim_a, dim_b, dim_c, fill_a, fill_b, 18.0, NULL);
     return 0;

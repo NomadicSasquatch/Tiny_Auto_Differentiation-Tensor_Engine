@@ -65,15 +65,15 @@ static void init_bias(Tensor* tensor) {
 
 static void linear_init(Linear* layer, Arena* param_arena, size_t in_features, size_t out_features, InitScheme init_scheme, uint32_t* rng) {
     if(!layer || !param_arena) {
-        prinf("layer_init failed, layer or param_arena is NULL");
+        printf("layer_init failed, layer or param_arena is NULL");
         return;
     }
 
     layer->in_features = in_features;
     layer->out_features = out_features;
 
-    int64_t w_shape = { in_features, out_features };
-    int64_t b_shape = { 1, out_features };
+    int64_t w_shape[2] = { in_features, out_features };
+    int64_t b_shape[2] = { 1, out_features };
 
     layer->weight = tensor_new(param_arena, 2, w_shape);
     layer->bias = tensor_new(param_arena, 2, b_shape);
@@ -111,7 +111,10 @@ void init_mlp(MLP* nn,
                 nn->hidden_activation = hidden_activation;
                 // Arena?
                 nn->layers = (Linear*) malloc((size_t) num_layers * sizeof(Linear));
-
+                
+                if(!nn->layers) {
+                    fatal("init_mlp: malloc failed");
+                }
                 if(num_layers == 1) {
                     linear_init(nn->layers, param_arena, input_dim, output_dim, output_init, rng_state);
 
@@ -154,7 +157,7 @@ Node* apply_activation(Graph* graph, Activation activation, Node* input) {
     }
 
     Node* act_input[1] = { input };
-    Op op_type;
+    Op op_type = OP_INPUT;
 
     if(activation == ACT_RELU) {
         op_type = OP_RELU;
@@ -195,10 +198,17 @@ Node* mlp_forward(Graph* graph, Node* input, const MLP* nn) {
     return head;
 }
 
-static void mlp_zero_grads(MLP* nn) {
+void mlp_zero_grads(MLP* nn) {
     for(int l = 0; l < nn->num_layers; l++) {
         tensor_zero_grad(nn->layers[l].weight);
         tensor_zero_grad(nn->layers[l].bias);
+    }
+}
+
+void mlp_sgd_step(MLP* nn, float lr) {
+    for(int l = 0; l < nn->num_layers; l++) {
+        sgd_step(nn->layers[l].weight, lr);
+        sgd_step(nn->layers[l].bias, lr);
     }
 }
 
@@ -209,5 +219,5 @@ void mlp_free(MLP* nn) {
 
     free(nn->layers);
     nn->layers = NULL;
-    nn->layers = 0;
+    nn->num_layers = 0;
 }

@@ -22,7 +22,7 @@ float rand_uniform01(uint32_t* state) {
     uint32_t tmp = xorshift32(state);
 
     // Normalise to [0,1), instead of [0,1] by dividing by (float) UINT32_MAX to avoid edgecases
-    return (float)tmp * (1.0f / 4294967296.0f);
+    return (float) (tmp >> 8) * (1.0f / 16777216.0f);
 }
 
 // Returns random float in [low,high], for kaiming
