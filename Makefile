@@ -1,5 +1,5 @@
 CC := gcc
-CFLAGS := -std=c11 -Wall -Wextra -Werror -g
+CFLAGS := -std=c11 -Wall -Wextra -Werror -g -O2
 CPPFLAGS := -Iinclude
 LDLIBS := -lm
 
