@@ -289,7 +289,7 @@ void graph_backward_pass(Graph* graph, Node* const* order, size_t order_size, Te
         loss->grad->data[0] = 1.0f;
     }
 
-    for(size_t i = order_size; i >= 0; i--) {
+    for(size_t i = order_size; i > 0; i--) {
         Node* node = order[i - 1];
 
         if(node->operation == OP_INPUT) {

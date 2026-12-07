@@ -230,7 +230,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    if(optind != argc || output_dim != num_classes || n_per_class < 1 || n_per_class > 100000 | num_layers < 1 || num_layers > 16 || width < 1 || width > 256 || training_epochs < 0 || lr <= 0.0f || rotations <= 0.0f || noise_std < 0.0f || seed <= 0 || eval_seed <= 0 || seed == eval_seed) {
+    if(optind != argc || output_dim != num_classes || n_per_class < 1 || n_per_class > 100000 || num_layers < 1 || num_layers > 16 || width < 1 || width > 256 || training_epochs < 0 || lr <= 0.0f || rotations <= 0.0f || noise_std < 0.0f || seed <= 0 || eval_seed <= 0 || seed == eval_seed) {
         fatal("invalid options in main");
     }
 
