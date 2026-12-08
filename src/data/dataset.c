@@ -71,36 +71,46 @@ void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_dat
     }
 }
 
-// void plot_dataset(Dataset* dataset) {
-//     double x[dataset->num_data_points] = {0};
-//     double y[dataset->num_data_points] = {0};
-//     int n = 5;
-//
-//     // Open a persistent pipe to gnuplot
-//     FILE *gnuplot = popen("gnuplot -persistent", "w");
-//     if (!gnuplot) {
-//         perror("popen failed");
-//         return 1;
-//     }
-//
-//     // Configure chart appearance
-//     fprintf(gnuplot, "set title 'Data Points in C'\n");
-//     fprintf(gnuplot, "set xlabel 'X Axis'\n");
-//     fprintf(gnuplot, "set ylabel 'Y Axis'\n");
-//     fprintf(gnuplot, "plot '-' with linespoints title 'Sensor Data'\n");
-//
-//     // Send data points
-//     for (int i = 0; i < n; i++) {
-//         fprintf(gnuplot, "%lf %lf\n", x[i], y[i]);
-//     }
-//
-//     // Signal end of data
-//     fprintf(gnuplot, "e\n");
-//
-//     pclose(gnuplot);
-//     return 0;
-// }
-//
+void plot_dataset(Dataset* dataset) {
+    FILE *gp = popen("gnuplot -persistent", "w");
+
+    if (!gp) {
+        perror("popen");
+        return;
+    }
+
+    fprintf(gp, "set title 'Samples by class'\n");
+    fprintf(gp, "set xlabel 'Feature %d'\n", 1);
+    fprintf(gp, "set ylabel 'Feature %d'\n", 1);
+
+    /* Declare one inline dataset per class. */
+    fprintf(gp, "plot ");
+    for (int c = 0; c < dataset->num_classes; ++c) {
+        fprintf(gp, "%s'-' using 1:2 with points title 'Class %d'",
+                c == 0 ? "" : ", ", c);
+    }
+    fprintf(gp, "\n");
+
+    /* Supply the datasets in the same order as the plot command. */
+    for (int i = 0; i < dataset->num_classes; ++i) {
+        for (int j = 0; j < dataset->num_data_points; ++j) {
+            size_t tmp_idx = ((size_t) i * dataset->num_data_points + j) * dataset->data_dims;
+            fprintf(gp, "%.17g %.17g\n", dataset->class_dpoints[tmp_idx], dataset->class_dpoints[tmp_idx+1]); 
+        }
+        fprintf(gp, "e\n");
+    }
+
+    int write_failed = fflush(gp) == EOF || ferror(gp);
+    int status = pclose(gp);
+
+    if (write_failed || status != 0) {
+        fprintf(stderr, "Failed to send the plot to gnuplot or run it\n");
+        return;
+    }
+
+    return;
+}
+
 void free_dataset(Dataset* dataset) {
     if(!dataset) {
         return;

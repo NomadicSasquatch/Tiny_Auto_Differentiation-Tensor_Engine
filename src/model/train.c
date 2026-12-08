@@ -250,6 +250,9 @@ int main(int argc, char* argv[]) {
 
     // DatasetShape is hardcoded for now
     generate_dataset(&dataset, &data_arena, hard_coded_input_dim, n_per_class, num_classes, DATA_SPIRAL, &rng);
+    printf("Printing dataset visual...\n");
+    plot_dataset(&dataset);
+
     int* shuffle_dpoint_arr = (int*) malloc((size_t) n_per_class * sizeof(int));
     int* shuffle_class_arr = (int*) malloc((size_t) num_classes * sizeof(int));
 
