@@ -56,6 +56,7 @@ static void eval_dataset(const MLP* nn, const Dataset* dataset, Arena* scratch, 
 
     for(int class_idx = 0; class_idx < num_classes; class_idx++) {
         for(int data_idx = 0; data_idx < dataset->num_data_points; data_idx++) {
+            arena_reset(scratch);
             Graph graph;
             graph_init(&graph, scratch);
             
@@ -82,14 +83,13 @@ static void eval_dataset(const MLP* nn, const Dataset* dataset, Arena* scratch, 
                 if(output->out->data[i] > output->out->data[prediction]) {
                     prediction = i;
                 }
-
-                loss_sum += cross_entropy(output->out->data, class_idx);
-                correct += (prediction == class_idx);
-                confusion[class_idx][prediction]++;
-                // TODO: Consider graph free logic - i think it is memory safe to just memset a valid bound within the arena to be zero but its quite wasteful since the pointer tracking the current nextmost free address is not updated and we just have a safe to use large chunk of memory that is not being used. Maybe there is a more space efficient way to implement this, but not sure if it is worth the effort?
-                graph_free(&graph);
-                
             }
+
+            loss_sum += cross_entropy(output->out->data, class_idx);
+            correct += (prediction == class_idx);
+            confusion[class_idx][prediction]++;
+            // TODO: Consider graph free logic - i think it is memory safe to just memset a valid bound within the arena to be zero but its quite wasteful since the pointer tracking the current nextmost free address is not updated and we just have a safe to use large chunk of memory that is not being used. Maybe there is a more space efficient way to implement this, but not sure if it is worth the effort?
+            graph_free(&graph);
         }
 
         double macro_f1 = 0.0;
@@ -201,7 +201,7 @@ int main(int argc, char* argv[]) {
        - longopts is a struct for the longer option to single char conversion
        - If non-NULL, *longindex will be set to the index in longopts[] of the matched option, most people pass NULL.
     */
-    while((opt = getopt_long(argc, argv, "hmi:o:d:n:p:r:j:l:k:w:z:e:t:s:v", long_opts, NULL)) != -1) {
+    while((opt = getopt_long(argc, argv, "hmi:o:d:n:p:r:j:l:k:w:z:e:t:s:v:", long_opts, NULL)) != -1) {
         switch(opt) {
             case 'h':
                 fprintf(stderr, help_menu, argv[0]);
