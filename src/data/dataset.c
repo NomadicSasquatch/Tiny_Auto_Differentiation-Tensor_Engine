@@ -6,6 +6,7 @@
 void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_data_points, int num_classes, DatasetShape shape, uint32_t* state) {
     dataset->num_classes = num_classes;
     dataset->num_data_points = num_data_points;
+    dataset->data_dims = data_dims;
     // We set the class datapoints to be of simulating shape num_classes X num_data_points * data_dims
     dataset->class_dpoints = arena_alloc(arena, sizeof(float) * (size_t) num_classes * num_data_points * data_dims, alignof(float));
 

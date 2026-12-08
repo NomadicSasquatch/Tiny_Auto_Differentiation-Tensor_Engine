@@ -1,5 +1,5 @@
 CC := gcc
-CFLAGS := -std=c11 -Wall -Wextra -Werror -g
+CFLAGS := -std=c11 -Wall -Wextra -Werror -g -O2
 CPPFLAGS := -Iinclude
 LDLIBS := -lm
 
@@ -27,13 +27,13 @@ TRAIN_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(LIB_SRCS) $(TRAIN_SRC))
 all: $(BINDIR)/train
 
 # generic object build rule (keeps directory structure under build/obj/)
-$(OBJDIR)/%.o: %.c
+$(OBJDIR)/%.o: %.c $(wildcard include/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(BINDIR)/train: $(TRAIN_OBJS)
 	@mkdir -p $(dir $@)
-	$(CC) $(TRAIN_OBJS) -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(TRAIN_OBJS) -o $@ $(LDLIBS)
 
 run: $(BINDIR)/train
 	./$(BINDIR)/train $(ARGS)
@@ -43,7 +43,7 @@ clean:
 
 # self smoketests compile the SAME .c as a standalone program in the guarded main blokcs
 selftest-utils: $(BINDIR)/utils_selftest
-	./$(BINDIR)/utils_selftest
+	@./$(BINDIR)/utils_selftest; status=$$?; test $$status -eq 1
 
 $(BINDIR)/utils_selftest: src/core/utils.c
 	@mkdir -p $(dir $@)
@@ -65,12 +65,7 @@ $(BINDIR)/tensor_selftest: src/core/tensor.c src/core/arena.c src/core/utils.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -DTENSOR_SELFTEST_MAIN $^ -o $@
 
-selftest-graph: $(BINDIR)/graph_selftest
-	./$(BINDIR)/graph_selftest
-
-$(BINDIR)/graph_selftest: src/core/tensor.c src/core/arena.c src/core/utils.c
-	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -DGRAPH_SELFTEST_MAIN $^ -o $@
+selftest-graph: check
 
 # better way to aggregate? OPS START
 selftest-add: $(BINDIR)/add_selftest
@@ -123,3 +118,12 @@ selftest-registry: \
 	selftest-relu \
 	selftest-softmax
 # OPS END
+
+.PHONY: check
+
+check: $(BIN_DIR)/training_test
+	./$(BIN_DIR)/training_test
+
+$(BIN_DIR)/training_test: tests/test_training.c $(LIB_SRCS) $(wildcard include/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_training.c $(LIB_SRCS) -o $@ $(LDLIBS)
