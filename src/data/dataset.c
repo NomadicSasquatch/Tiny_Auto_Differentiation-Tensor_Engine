@@ -81,7 +81,7 @@ void plot_dataset(Dataset* dataset) {
 
     fprintf(gp, "set title 'Samples by class'\n");
     fprintf(gp, "set xlabel 'Feature %d'\n", 1);
-    fprintf(gp, "set ylabel 'Feature %d'\n", 1);
+    fprintf(gp, "set ylabel 'Feature %d'\n", 2);
 
     /* Declare one inline dataset per class. */
     fprintf(gp, "plot ");
