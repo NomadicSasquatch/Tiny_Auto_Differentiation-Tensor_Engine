@@ -1,22 +1,31 @@
+#define _POSIX_C_SOURCE 200809L
 #include "dataset.h"
 #include "probhelper.h"
 #include "arena.h"
 
 
-void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_data_points, int num_classes, DatasetShape shape, uint32_t* state) {
+void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_data_points, int num_classes, DatasetShape type, uint32_t* state) {
     dataset->num_classes = num_classes;
     dataset->num_data_points = num_data_points;
     dataset->data_dims = data_dims;
-    // We set the class datapoints to be of simulating shape num_classes X num_data_points * data_dims
-    dataset->class_dpoints = arena_alloc(arena, sizeof(float) * (size_t) num_classes * num_data_points * data_dims, alignof(float));
+    int64_t total_points = (int64_t) num_classes * num_data_points * data_dims;
+    // We set the class datapoints to be of simulating type num_classes X num_data_points * data_dims
+    dataset->class_dpoints = arena_alloc(arena, sizeof(float) * (size_t) total_points, alignof(float));
+    
+    int64_t shape[3] = { num_classes, num_data_points, data_dims };
+    memcpy(dataset->shape, shape, sizeof(shape));
 
-    if(shape == DATA_XOR) {
+    dataset->stride[2] = 1;
+    dataset->stride[1] = dataset->stride[2] * dataset->shape[2];
+    dataset->stride[0] = dataset->stride[1] * dataset->shape[1];
+
+    if(type == DATA_XOR) {
 
     }
-    else if(shape == DATA_TMOONS) {
+    else if(type == DATA_TMOONS) {
 
     }
-    else if(shape == DATA_SPIRAL) {
+    else if(type == DATA_SPIRAL) {
         // TODO: We only take 2D for now (3D 1 for class)? dims are [class x data_dims]
         if(data_dims != 2) {
             printf("DATA_SPIRAL only allows for 2D plane!");
@@ -25,8 +34,8 @@ void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_dat
         }
 
         // Rotations and std hardcoded for now - for future improvements (or not)
-        float rotations = 0.1;
-        float noise_std = 0.2;
+        float rotations = 1.0f;
+        float noise_std = 0.2f;
  
         // t_max (double) max parameter value (controls spiral length ie how many turns), take it as [2 pi, 4 pi] 
         // b (double) radial scale (r = b*t), take it as [0.5, 1.5], with bigger b == more spacing between spirals == easier
@@ -48,22 +57,50 @@ void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_dat
                 x += rand_normal(state, 0, noise_std);
                 y += rand_normal(state, 0, noise_std);
 
-                // Pseudo row major strides (since 2 dim is hardcoded)
-                // TODO: Change this to invovle the first dimension for the class idx
-                size_t tmp_idx = ((size_t) i * num_data_points + j) + data_dims;
+                size_t tmp_idx = ((size_t) i * num_data_points + j) * data_dims;
                 dataset->class_dpoints[tmp_idx] = x;
                 dataset->class_dpoints[tmp_idx + 1] = y;
             }
         }
     }
-    else if(shape == DATA_FPETALS) {
+    else if(type == DATA_FPETALS) {
 
     }
     else {
-        fatal("generate_dataset cannot run: unkown dataset shape %d", (int) shape);
+        fatal("generate_dataset cannot run: unkown dataset type %d", (int) type);
     }
 }
 
+// void plot_dataset(Dataset* dataset) {
+//     double x[dataset->num_data_points] = {0};
+//     double y[dataset->num_data_points] = {0};
+//     int n = 5;
+//
+//     // Open a persistent pipe to gnuplot
+//     FILE *gnuplot = popen("gnuplot -persistent", "w");
+//     if (!gnuplot) {
+//         perror("popen failed");
+//         return 1;
+//     }
+//
+//     // Configure chart appearance
+//     fprintf(gnuplot, "set title 'Data Points in C'\n");
+//     fprintf(gnuplot, "set xlabel 'X Axis'\n");
+//     fprintf(gnuplot, "set ylabel 'Y Axis'\n");
+//     fprintf(gnuplot, "plot '-' with linespoints title 'Sensor Data'\n");
+//
+//     // Send data points
+//     for (int i = 0; i < n; i++) {
+//         fprintf(gnuplot, "%lf %lf\n", x[i], y[i]);
+//     }
+//
+//     // Signal end of data
+//     fprintf(gnuplot, "e\n");
+//
+//     pclose(gnuplot);
+//     return 0;
+// }
+//
 void free_dataset(Dataset* dataset) {
     if(!dataset) {
         return;
