@@ -68,11 +68,8 @@ static void eval_dataset(const MLP* nn, const Dataset* dataset, Arena* scratch, 
             Node* input = graph_add_input(&graph, tensor);
             Node* logits = mlp_forward(&graph, input, nn);
             Node* output = apply_activation(&graph, ACT_SOFTMAX, logits);
-            Node** order = NULL;
-            size_t order_n = 0;
 
-            topological_sort(&graph, &order, &order_n);
-            graph_forward_pass(order, order_n);
+            graph_forward_pass(graph.nodes, graph.size);
 
             int prediction = 0;
 
@@ -320,10 +317,7 @@ int main(int argc, char* argv[]) {
                 Node* output_node = mlp_forward(&graph, input_node, &nn);
                 Node* final_output = apply_activation(&graph, ACT_SOFTMAX, output_node);
 
-                Node** order = NULL;
-                size_t order_n = 0;
-                topological_sort(&graph, &order, &order_n);
-                graph_forward_pass(order, order_n);
+                graph_forward_pass(graph.nodes, graph.size);
 
                 // TODO: Fix dims for the probs output
                 float loss = cross_entropy(final_output->out->data, class_idx);
@@ -353,7 +347,7 @@ int main(int argc, char* argv[]) {
                     output_node->out->grad->data[i] = final_output->out->data[i] - (i == class_idx? 1.0f : 0.0f);
                 }
 
-                graph_backward_pass(&graph, order, order_n - 1, output_node->out);
+                graph_backward_pass(&graph, graph.nodes, graph.size - 1, output_node->out);
                 // TODO: Implement per op, pseudo for now
                 mlp_sgd_step(&nn, lr / (1.0f + 0.01f * (epoch - 1)));
 
