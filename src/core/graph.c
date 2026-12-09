@@ -67,10 +67,8 @@ Node* graph_add_input(Graph* graph, Tensor* tensor) {
     node->out = tensor;
     node->inputs = NULL;
     node->n_input = 0;
-    node->topo_index = (int) graph->size;
 
     graph->nodes[graph->size++] = node;
-    node->users = NULL;
 
     return node;
 }
@@ -157,75 +155,12 @@ Node* add_node(Graph* graph, Op op, int n_inputs, Node** inputs) {
 
     for(int i = 0; i < n_inputs; i++) {
         output_node->inputs[i] = inputs[i];
-        
-        // For each input, we are constructing the order - ie putting the output node as a child in the dependency graph of every input that is found for this node
-        NodeUse* user = arena_alloc(graph->arena, sizeof(NodeUse), alignof(NodeUse));
-        user->user = output_node;
-        user->next = inputs[i]->users;
-        inputs[i]->users = user;
     }
 
     output_node->out = infer_and_alloc_output(graph, op, n_inputs, inputs);
-    output_node->topo_index = (int) graph->size;
     graph->nodes[graph->size++] = output_node;
 
     return output_node;
-}
-
-// can consider to sort the order within the graph and not have another allocated space
-void topological_sort(Graph* graph, Node*** output_order, size_t* total_outputs) {
-    if(!graph || !output_order || !total_outputs) {
-        printf("topological sort error: one of the inputs is NULL");
-
-        return;
-    }
-
-    size_t total_nodes = graph->size;
-    size_t order_idx = 0;
-    Node** order = arena_alloc(graph->arena, total_nodes * sizeof(Node*), alignof(Node*));
-    
-    int* in_degree = arena_alloc(graph->arena, total_nodes * sizeof(int), alignof(int));
-    memset(in_degree, 0, total_nodes * sizeof(int));
-
-    size_t head = 0, tail = 0;
-    Node** queue = arena_alloc(graph->arena, total_nodes * sizeof(Node*), alignof(Node*));
-    
-    for(size_t i = 0; i < total_nodes; i++) {
-        graph->nodes[i]->topo_index = (int) i;
-
-        Node* tmp_node = graph->nodes[i];
-        in_degree[i] = tmp_node->n_input;
-    }
-
-    for(size_t i = 0; i < total_nodes; i++) {
-        if(in_degree[i] == 0) {
-            queue[tail++] = graph->nodes[i];
-        }
-    }
-
-    while(head < tail) {
-        Node* src_node = queue[head++];
-        order[order_idx++] = src_node;
-
-        for(NodeUse* u = src_node->users; u; u = u->next) {
-            Node* child = u->user;
-            const size_t idx = child->topo_index;
-
-            if (idx >= total_nodes) {
-                fatal("topological_sort: topo_index out of bounds");
-            }
-            if(--in_degree[idx] == 0) {
-                queue[tail++] = child;
-            }
-        }
-    }
-
-    if(order_idx != total_nodes) {
-        fatal("topological sort cannot run: graph has a cycle or disconnected nodes");
-    }
-
-    *output_order = order;
-    *total_outputs = total_nodes;
 }
 
 // consider sorted graph order
