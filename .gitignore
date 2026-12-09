@@ -1,2 +1,4 @@
 accum.c
 build/
+
+*.bin
