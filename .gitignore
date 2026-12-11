@@ -2,3 +2,4 @@ accum.c
 build/
 
 *.bin
+*.binmake
