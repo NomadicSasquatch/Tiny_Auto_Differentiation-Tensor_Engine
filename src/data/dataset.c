@@ -34,7 +34,7 @@ void generate_dataset(Dataset* dataset, Arena* arena, int data_dims, int num_dat
         }
 
         // Rotations and std hardcoded for now - for future improvements (or not)
-        float rotations = 1.0f;
+        float rotations = 5.0f;
         float noise_std = 0.2f;
  
         // t_max (double) max parameter value (controls spiral length ie how many turns), take it as [2 pi, 4 pi] 

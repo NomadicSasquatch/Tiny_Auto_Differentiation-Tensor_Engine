@@ -3,3 +3,6 @@ build/
 
 *.bin
 *.binmake
+
+/data
+*/mnist_data
